@@ -31,13 +31,13 @@ jobs:
       - name: Run unit tests
         run: gradle testDebugUnitTest --no-daemon
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build APK
+        run: gradle assembleRelease --no-daemon
 
       - name: Prepare release APK
         run: |
-          TAG_NAME="${GITHUB_REF_NAME:-v1.0.0}"
-          cp app/build/outputs/apk/debug/app-debug.apk "ATEM-Control-${TAG_NAME}-debug.apk"
+          TAG_NAME="${GITHUB_REF_NAME:-v1.0.2}"
+          cp app/build/outputs/apk/release/app-release.apk "ATEM-Control-${TAG_NAME}.apk"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -45,12 +45,12 @@ jobs:
           name: "ATEM Control ${{ github.ref_name }}"
           body: |
             ### ATEM Control for Android (${{ github.ref_name }})
-            Download **`ATEM-Control-${{ github.ref_name }}-debug.apk`** below and install it on your Android device (Android 8.0+).
+            Download **`ATEM-Control-${{ github.ref_name }}.apk`** below and install it on your Android device (Android 8.0+).
 
             #### Features
             - Wi-Fi mDNS auto-discovery (`_blackmagic._tcp.`) + manual IP connection (UDP 9910) + built-in ATEM simulators
             - Program & Preview buses, CUT / AUTO / FTB, T-Bar, Transition styles, Upstream & Downstream Keyers, multi-M/E switching
             - Output / Aux routing and custom output labels
             - Button customization (reorder, rename, hide/show, color tags, and ATEM hardware label sync)
-          files: ATEM-Control-*-debug.apk
+          files: ATEM-Control-*.apk
           generate_release_notes: true

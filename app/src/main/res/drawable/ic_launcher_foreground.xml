@@ -1,0 +1,51 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer hardware bezel -->
+    <path
+        android:fillColor="#262A34"
+        android:pathData="M24,24 L84,24 Q88,24 88,28 L88,80 Q88,84 84,84 L24,84 Q20,84 20,80 L20,28 Q20,24 24,24 Z" />
+
+    <!-- Program Row (Top): Cam 1 (Red Active), Cam 2, Cam 3 -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M26,31 L42,31 Q44,31 44,33 L44,45 Q44,47 42,47 L26,47 Q24,47 24,45 L24,33 Q24,31 26,31 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,33 L40,33 L40,35 L28,35 Z" />
+
+    <path
+        android:fillColor="#3A404D"
+        android:pathData="M48,31 L64,31 Q66,31 66,33 L66,45 Q66,47 64,47 L48,47 Q46,47 46,45 L46,33 Q46,31 48,31 Z" />
+
+    <path
+        android:fillColor="#3A404D"
+        android:pathData="M70,31 L82,31 Q84,31 84,33 L84,45 Q84,47 82,47 L70,47 Q68,47 68,45 L68,33 Q68,31 70,31 Z" />
+
+    <!-- Preview Row (Middle): Cam 1, Cam 2 (Green Active), Cam 3 -->
+    <path
+        android:fillColor="#3A404D"
+        android:pathData="M26,51 L42,51 Q44,51 44,53 L44,65 Q44,67 42,67 L26,67 Q24,67 24,65 L24,53 Q24,51 26,51 Z" />
+
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M48,51 L64,51 Q66,51 66,53 L66,65 Q66,67 64,67 L48,67 Q46,67 46,65 L46,53 Q46,51 48,51 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,53 L62,53 L62,55 L50,55 Z" />
+
+    <path
+        android:fillColor="#3A404D"
+        android:pathData="M70,51 L82,51 Q84,51 84,53 L84,65 Q84,67 82,67 L70,67 Q68,67 68,65 L68,53 Q68,51 70,51 Z" />
+
+    <!-- Bottom Transition / T-Bar Accent -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M26,72 L56,72 Q58,72 58,74 L58,78 Q58,80 56,80 L26,80 Q24,80 24,78 L24,74 Q24,72 26,72 Z" />
+    <path
+        android:fillColor="#06B6D4"
+        android:pathData="M62,72 L82,72 Q84,72 84,74 L84,78 Q84,80 82,80 L62,80 Q60,80 60,78 L60,74 Q60,72 62,72 Z" />
+</vector>
