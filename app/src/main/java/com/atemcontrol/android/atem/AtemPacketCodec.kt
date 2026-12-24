@@ -148,7 +148,21 @@ object AtemPacketCodec {
         "DAut" to byteArrayOf(me.toByte(), 0, 0, 0)
 
     fun buildFadeToBlack(me: Int): Pair<String, ByteArray> =
-        "FtbA" to byteArrayOf(me.toByte(), 2, 0, 0)
+        "FtbA" to byteArrayOf(me.toByte(), 0, 0, 0)
+
+    fun buildSetMediaPlayerSource(
+        mpIndex: Int,
+        sourceType: MediaPlayerSourceType,
+        slotIndex: Int
+    ): Pair<String, ByteArray> {
+        val p = ByteArray(8)
+        p[0] = 0x07 // mask: type + still + clip
+        p[1] = mpIndex.toByte()
+        p[2] = sourceType.code.toByte()
+        p[3] = if (sourceType == MediaPlayerSourceType.STILL) slotIndex.toByte() else 0
+        p[4] = if (sourceType == MediaPlayerSourceType.CLIP) slotIndex.toByte() else 0
+        return "MPSS" to p
+    }
 
     fun buildSetTransitionPosition(me: Int, position: Int): Pair<String, ByteArray> {
         val clamped = position.coerceIn(0, 10000)
@@ -420,6 +434,43 @@ object AtemPacketCodec {
                         )
                     }
                     state.copy(inputs = updatedInputs)
+                } else state
+            }
+            "MPCE" -> {
+                if (p.size >= 4) {
+                    val mpIdx = p[0].toInt() and 0xFF
+                    val srcType = MediaPlayerSourceType.fromCode(p[1].toInt() and 0xFF)
+                    val stillIdx = p[2].toInt() and 0xFF
+                    val clipIdx = p[3].toInt() and 0xFF
+                    state.copy(
+                        mediaPlayers = state.mediaPlayers + (
+                            mpIdx to MediaPlayerState(
+                                index = mpIdx,
+                                sourceType = srcType,
+                                stillIndex = stillIdx,
+                                clipIndex = clipIdx
+                            )
+                            )
+                    )
+                } else state
+            }
+            "MPfe" -> {
+                if (p.size >= 24) {
+                    val bank = p[0].toInt() and 0xFF // 0 = still, 1 = clip
+                    val index = readUInt16(p, 1)
+                    val isUsed = (p[3].toInt() and 0xFF) != 0
+                    val nameLen = (p[23].toInt() and 0xFF).coerceAtMost(p.size - 24)
+                    val fileName = if (nameLen > 0) {
+                        String(p, 24, nameLen, StandardCharsets.UTF_8).trim()
+                    } else {
+                        "Slot ${index + 1}"
+                    }
+                    val item = MediaPoolItem(index = index, isUsed = isUsed, fileName = fileName)
+                    if (bank == 0) {
+                        state.copy(mediaPoolStills = state.mediaPoolStills + (index to item))
+                    } else {
+                        state.copy(mediaPoolClips = state.mediaPoolClips + (index to item))
+                    }
                 } else state
             }
             "InCm" -> {

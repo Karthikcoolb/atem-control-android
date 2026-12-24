@@ -106,6 +106,29 @@ data class AtemTopology(
     val superSources: Int = 0
 )
 
+enum class MediaPlayerSourceType(val code: Int, val label: String) {
+    STILL(1, "Still"),
+    CLIP(2, "Clip");
+
+    companion object {
+        fun fromCode(code: Int): MediaPlayerSourceType =
+            entries.firstOrNull { it.code == code } ?: STILL
+    }
+}
+
+data class MediaPlayerState(
+    val index: Int,
+    val sourceType: MediaPlayerSourceType = MediaPlayerSourceType.STILL,
+    val stillIndex: Int = 0,
+    val clipIndex: Int = 0
+)
+
+data class MediaPoolItem(
+    val index: Int,
+    val isUsed: Boolean,
+    val fileName: String
+)
+
 data class AtemSwitcherState(
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val connectedDevice: AtemDeviceInfo? = null,
@@ -117,6 +140,9 @@ data class AtemSwitcherState(
     val mixEffects: Map<Int, MixEffectState> = mapOf(0 to MixEffectState()),
     val downstreamKeyers: Map<Int, DownstreamKeyerState> = emptyMap(),
     val auxOutputs: Map<Int, AuxOutputState> = emptyMap(),
+    val mediaPlayers: Map<Int, MediaPlayerState> = emptyMap(),
+    val mediaPoolStills: Map<Int, MediaPoolItem> = emptyMap(),
+    val mediaPoolClips: Map<Int, MediaPoolItem> = emptyMap(),
     val activeMeIndex: Int = 0,
     val errorMessage: String? = null
 ) {

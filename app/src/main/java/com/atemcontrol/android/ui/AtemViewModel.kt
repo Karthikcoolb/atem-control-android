@@ -26,11 +26,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+import com.atemcontrol.android.atem.MediaPlayerSourceType
+import com.atemcontrol.android.data.AppSettings
+
 enum class PanelTab(val title: String) {
     SWITCHER("Switcher"),
+    MEDIA("Media"),
     OUTPUTS("Outputs"),
     CUSTOMIZE("Buttons"),
     DEVICES("Devices")
+}
+
+enum class OverlayPage {
+    NONE,
+    SETTINGS,
+    ABOUT
 }
 
 class AtemViewModel(application: Application) : AndroidViewModel(application) {
@@ -38,7 +48,7 @@ class AtemViewModel(application: Application) : AndroidViewModel(application) {
     private val discoveryManager = AtemDiscoveryManager(application)
     private val repository = CustomizationRepository(application)
 
-    private val udpClient = UdpAtemClient()
+    private val udpClient = UdpAtemClient(application)
     private val simClient = SimulatedAtemClient()
     private var activeClient: AtemClient = udpClient
     private var clientStateJob: Job? = null
@@ -48,6 +58,9 @@ class AtemViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _selectedTab = MutableStateFlow(PanelTab.DEVICES)
     val selectedTab: StateFlow<PanelTab> = _selectedTab.asStateFlow()
+
+    private val _overlayPage = MutableStateFlow(OverlayPage.NONE)
+    val overlayPage: StateFlow<OverlayPage> = _overlayPage.asStateFlow()
 
     val discoveredDevices: StateFlow<List<AtemDeviceInfo>> = discoveryManager.discoveredDevices
     val isScanning: StateFlow<Boolean> = discoveryManager.isScanning
@@ -62,6 +75,9 @@ class AtemViewModel(application: Application) : AndroidViewModel(application) {
 
     val outputCustomizations: StateFlow<Map<Int, OutputCustomization>> = repository.outputCustomizations
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val appSettings: StateFlow<AppSettings> = repository.appSettings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     val orderedButtons: StateFlow<List<SwitcherButtonItem>> = combine(
         _switcherState,
@@ -201,6 +217,22 @@ class AtemViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleDownstreamKeyTie(dskIndex: Int) {
         val current = _switcherState.value.downstreamKeyers[dskIndex]?.tie ?: false
         activeClient.setDownstreamKeyTie(dskIndex, !current)
+    }
+
+    // --- Media Players ---
+    fun setMediaPlayerSource(mpIndex: Int, sourceType: MediaPlayerSourceType, slotIndex: Int) {
+        activeClient.setMediaPlayerSource(mpIndex, sourceType, slotIndex)
+    }
+
+    // --- Settings & Overlay Navigation ---
+    fun openOverlay(page: OverlayPage) {
+        _overlayPage.value = page
+    }
+
+    fun updateAppSettings(settings: AppSettings) {
+        viewModelScope.launch {
+            repository.saveAppSettings(settings)
+        }
     }
 
     // --- Output / Aux Routing ---

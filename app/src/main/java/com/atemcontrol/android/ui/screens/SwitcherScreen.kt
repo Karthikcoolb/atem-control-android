@@ -2,6 +2,7 @@ package com.atemcontrol.android.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,20 +15,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,14 +45,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atemcontrol.android.atem.AtemSwitcherState
 import com.atemcontrol.android.atem.ConnectionState
+import com.atemcontrol.android.atem.MediaPlayerSourceType
 import com.atemcontrol.android.atem.TransitionStyle
+import com.atemcontrol.android.data.AppSettings
 import com.atemcontrol.android.data.OutputCustomization
 import com.atemcontrol.android.data.SwitcherButtonItem
 import com.atemcontrol.android.ui.components.AtemActionButton
+import com.atemcontrol.android.ui.components.AtemHardwareTBar
 import com.atemcontrol.android.ui.components.AtemSourceButton
 import com.atemcontrol.android.ui.components.BusType
 import com.atemcontrol.android.ui.theme.AtemColors
@@ -57,6 +67,8 @@ fun SwitcherScreen(
     state: AtemSwitcherState,
     buttons: List<SwitcherButtonItem>,
     outputCustomizations: Map<Int, OutputCustomization>,
+    appSettings: AppSettings,
+    onToggleBusLayout: () -> Unit,
     onSelectMe: (Int) -> Unit,
     onProgramSelect: (Int) -> Unit,
     onPreviewSelect: (Int) -> Unit,
@@ -71,6 +83,8 @@ fun SwitcherScreen(
     onAutoDsk: (Int) -> Unit,
     onToggleDskTie: (Int) -> Unit,
     onSetAuxSource: (Int, Int) -> Unit,
+    onLongPressButton: () -> Unit,
+    onOpenMedia: () -> Unit,
     onGoToDevices: () -> Unit
 ) {
     if (state.connectionState != ConnectionState.CONNECTED) {
@@ -98,6 +112,7 @@ fun SwitcherScreen(
                     label = "Open Devices",
                     isActive = true,
                     activeColor = AtemColors.CyanAccent,
+                    hapticsEnabled = appSettings.hapticsEnabled,
                     onClick = onGoToDevices
                 )
             }
@@ -111,58 +126,106 @@ fun SwitcherScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // M/E Selector + Pinned Quick Outputs Bar
-        if (state.topology.mixEffects > 1 || state.auxOutputs.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // Quick Status Strip: M/E, Pinned Outputs, Media Players, and Bus Layout Toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (state.topology.mixEffects > 1) {
+                for (meIdx in 0 until state.topology.mixEffects) {
+                    val selected = state.activeMeIndex == meIdx
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectMe(meIdx) },
+                        label = {
+                            Text(
+                                text = "M/E ${meIdx + 1}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = AtemColors.Amber,
+                            selectedLabelColor = Color.Black,
+                            containerColor = AtemColors.Card,
+                            labelColor = AtemColors.TextPrimary
+                        )
+                    )
+                }
+            }
+
+            val pinnedAux = state.auxOutputs.values
+                .sortedBy { it.auxIndex }
+                .filter { outputCustomizations[it.auxIndex]?.pinnedToQuickBar ?: true }
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (state.topology.mixEffects > 1) {
-                    for (meIdx in 0 until state.topology.mixEffects) {
-                        val selected = state.activeMeIndex == meIdx
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectMe(meIdx) },
-                            label = {
-                                Text(
-                                    text = "M/E ${meIdx + 1}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AtemColors.Amber,
-                                selectedLabelColor = Color.Black,
-                                containerColor = AtemColors.Card,
-                                labelColor = AtemColors.TextPrimary
+                items(pinnedAux, key = { "aux-${it.auxIndex}" }) { aux ->
+                    QuickOutputPill(
+                        auxIndex = aux.auxIndex,
+                        customName = outputCustomizations[aux.auxIndex]?.customName,
+                        currentSourceId = aux.sourceInputId,
+                        state = state,
+                        onSelectSource = { srcId -> onSetAuxSource(aux.auxIndex, srcId) }
+                    )
+                }
+
+                items(state.mediaPlayers.values.sortedBy { it.index }, key = { "mp-${it.index}" }) { mp ->
+                    val slotLabel = if (mp.sourceType == MediaPlayerSourceType.STILL) {
+                        state.mediaPoolStills[mp.stillIndex]?.fileName ?: "Still ${mp.stillIndex + 1}"
+                    } else {
+                        state.mediaPoolClips[mp.clipIndex]?.fileName ?: "Clip ${mp.clipIndex + 1}"
+                    }
+                    Surface(
+                        color = AtemColors.Card,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, AtemColors.ButtonBorder),
+                        modifier = Modifier.clickable(onClick = onOpenMedia)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PhotoLibrary,
+                                contentDescription = null,
+                                tint = AtemColors.Amber,
+                                modifier = Modifier.size(13.dp)
                             )
-                        )
+                            Text(
+                                text = "MP${mp.index + 1}: $slotLabel",
+                                color = AtemColors.TextPrimary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
+            }
 
-                // Quick Aux Output selectors (pinned outputs)
-                val pinnedAux = state.auxOutputs.values
-                    .sortedBy { it.auxIndex }
-                    .filter { outputCustomizations[it.auxIndex]?.pinnedToQuickBar ?: true }
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(pinnedAux, key = { it.auxIndex }) { aux ->
-                        QuickOutputPill(
-                            auxIndex = aux.auxIndex,
-                            customName = outputCustomizations[aux.auxIndex]?.customName,
-                            currentSourceId = aux.sourceInputId,
-                            state = state,
-                            onSelectSource = { srcId -> onSetAuxSource(aux.auxIndex, srcId) }
-                        )
-                    }
-                }
+            IconButton(
+                onClick = onToggleBusLayout,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = if (appSettings.compactHorizontalBus) {
+                        Icons.Default.ViewModule
+                    } else {
+                        Icons.Default.ViewAgenda
+                    },
+                    contentDescription = "Toggle Bus Layout",
+                    tint = AtemColors.CyanAccent,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
 
@@ -173,7 +236,10 @@ fun SwitcherScreen(
             buttons = buttons,
             activeInputId = activeMe.programInput,
             busType = BusType.PROGRAM,
-            onSelect = onProgramSelect
+            compactHorizontal = appSettings.compactHorizontalBus,
+            hapticsEnabled = appSettings.hapticsEnabled,
+            onSelect = onProgramSelect,
+            onLongPress = onLongPressButton
         )
 
         // PREVIEW BUS
@@ -183,141 +249,126 @@ fun SwitcherScreen(
             buttons = buttons,
             activeInputId = activeMe.previewInput,
             busType = BusType.PREVIEW,
-            onSelect = onPreviewSelect
+            compactHorizontal = appSettings.compactHorizontalBus,
+            hapticsEnabled = appSettings.hapticsEnabled,
+            onSelect = onPreviewSelect,
+            onLongPress = onLongPressButton
         )
 
-        // TRANSITION & KEYERS PANEL
+        // TRANSITION & HARDWARE T-BAR DECK
         Card(
             colors = CardDefaults.cardColors(containerColor = AtemColors.Surface),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, AtemColors.ButtonBorder)
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Next Transition & Transition Style
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Left Side: Next Transition, Styles, CUT / AUTO / FTB
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "NEXT TRANSITION",
-                            color = AtemColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                    Text(
+                        text = "NEXT TRANSITION",
+                        color = AtemColors.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val nextSel = activeMe.nextTransitionSelection
+                        AtemActionButton(
+                            label = "BKGD",
+                            isActive = (nextSel and 0x01) != 0,
+                            activeColor = AtemColors.Amber,
+                            hapticsEnabled = appSettings.hapticsEnabled,
+                            onClick = { onToggleNextTransition(0x01) },
+                            modifier = Modifier.weight(1f)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val nextSel = activeMe.nextTransitionSelection
-                            AtemActionButton(
-                                label = "BKGD",
-                                isActive = (nextSel and 0x01) != 0,
-                                activeColor = AtemColors.Amber,
-                                onClick = { onToggleNextTransition(0x01) }
-                            )
-                            AtemActionButton(
-                                label = "KEY 1",
-                                isActive = (nextSel and 0x02) != 0,
-                                activeColor = AtemColors.Amber,
-                                onClick = { onToggleNextTransition(0x02) }
-                            )
-                            AtemActionButton(
-                                label = "ON AIR",
-                                isActive = activeMe.upstreamKeyersOnAir[0] == true,
-                                activeColor = AtemColors.ProgramRed,
-                                onClick = { onToggleUpstreamKey(0) }
-                            )
-                        }
+                        AtemActionButton(
+                            label = "KEY 1",
+                            isActive = (nextSel and 0x02) != 0,
+                            activeColor = AtemColors.Amber,
+                            hapticsEnabled = appSettings.hapticsEnabled,
+                            onClick = { onToggleNextTransition(0x02) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AtemActionButton(
+                            label = "KEY AIR",
+                            isActive = activeMe.upstreamKeyersOnAir[0] == true,
+                            activeColor = AtemColors.ProgramRed,
+                            hapticsEnabled = appSettings.hapticsEnabled,
+                            onClick = { onToggleUpstreamKey(0) },
+                            modifier = Modifier.weight(1.1f)
+                        )
                     }
 
-                    Column(
-                        horizontalAlignment = Alignment.End,
+                    Text(
+                        text = "TRANSITION STYLE",
+                        color = AtemColors.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "TRANSITION STYLE",
-                            color = AtemColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TransitionStyle.entries.forEach { style ->
-                                AtemActionButton(
-                                    label = style.label,
-                                    isActive = activeMe.transitionStyle == style,
-                                    activeColor = AtemColors.Amber,
-                                    onClick = { onTransitionStyle(style) }
-                                )
-                            }
+                        TransitionStyle.entries.forEach { style ->
+                            AtemActionButton(
+                                label = style.label,
+                                isActive = activeMe.transitionStyle == style,
+                                activeColor = AtemColors.Amber,
+                                hapticsEnabled = appSettings.hapticsEnabled,
+                                onClick = { onTransitionStyle(style) }
+                            )
                         }
                     }
-                }
 
-                // T-Bar Slider + CUT / AUTO / FTB
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AtemActionButton(
-                        label = "CUT",
-                        isActive = false,
-                        idleColor = AtemColors.Bezel,
-                        onClick = onCut,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AtemActionButton(
-                        label = if (activeMe.inTransition) "AUTO •" else "AUTO",
-                        isActive = activeMe.inTransition,
-                        activeColor = AtemColors.ProgramRed,
-                        idleColor = AtemColors.Bezel,
-                        onClick = onAuto,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AtemActionButton(
-                        label = if (activeMe.fadeToBlackActive) "FTB ON" else "FTB",
-                        isActive = activeMe.fadeToBlackActive,
-                        activeColor = AtemColors.ProgramRed,
-                        idleColor = AtemColors.Bezel,
-                        onClick = onFadeToBlack,
-                        modifier = Modifier.weight(0.9f)
-                    )
-                }
-
-                // Manual T-Bar
-                Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "T-BAR",
-                            color = AtemColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                        AtemActionButton(
+                            label = "CUT",
+                            isActive = false,
+                            idleColor = AtemColors.Bezel,
+                            hapticsEnabled = appSettings.hapticsEnabled,
+                            onClick = onCut,
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = "${(activeMe.transitionPosition / 100)}%",
-                            color = AtemColors.Amber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                        AtemActionButton(
+                            label = if (activeMe.inTransition) "AUTO •" else "AUTO",
+                            isActive = activeMe.inTransition,
+                            activeColor = AtemColors.ProgramRed,
+                            idleColor = AtemColors.Bezel,
+                            hapticsEnabled = appSettings.hapticsEnabled,
+                            onClick = onAuto,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AtemActionButton(
+                            label = if (activeMe.fadeToBlackActive) "FTB ON" else "FTB",
+                            isActive = activeMe.fadeToBlackActive,
+                            activeColor = AtemColors.ProgramRed,
+                            idleColor = AtemColors.Bezel,
+                            hapticsEnabled = appSettings.hapticsEnabled,
+                            onClick = onFadeToBlack,
+                            modifier = Modifier.weight(0.9f)
                         )
                     }
-                    Slider(
-                        value = activeMe.transitionPosition.toFloat(),
-                        onValueChange = { onTransitionPosition(it.toInt()) },
-                        valueRange = 0f..10000f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = AtemColors.ProgramRedBright,
-                            inactiveTrackColor = AtemColors.Bezel
-                        )
-                    )
                 }
+
+                // Right Side: Real Haptic Hardware T-Bar Fader
+                AtemHardwareTBar(
+                    position = activeMe.transitionPosition,
+                    hapticsEnabled = appSettings.hapticsEnabled,
+                    onPositionChange = onTransitionPosition
+                )
             }
         }
 
@@ -325,7 +376,7 @@ fun SwitcherScreen(
         if (state.downstreamKeyers.isNotEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = AtemColors.Surface),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, AtemColors.ButtonBorder)
             ) {
                 Column(
@@ -337,53 +388,53 @@ fun SwitcherScreen(
                     Text(
                         text = "DOWNSTREAM KEYERS",
                         color = AtemColors.TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        state.downstreamKeyers.values.sortedBy { it.index }.forEach { dsk ->
-                            Surface(
-                                color = AtemColors.Card,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, AtemColors.ButtonBorder),
-                                modifier = Modifier.weight(1f)
+                    state.downstreamKeyers.values.sortedBy { it.index }.forEach { dsk ->
+                        Surface(
+                            color = AtemColors.Card,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, AtemColors.ButtonBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "DSK ${dsk.index + 1}",
-                                        color = AtemColors.TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        AtemActionButton(
-                                            label = "TIE",
-                                            isActive = dsk.tie,
-                                            activeColor = AtemColors.Amber,
-                                            onClick = { onToggleDskTie(dsk.index) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        AtemActionButton(
-                                            label = "ON AIR",
-                                            isActive = dsk.onAir,
-                                            activeColor = AtemColors.ProgramRed,
-                                            onClick = { onToggleDskOnAir(dsk.index) },
-                                            modifier = Modifier.weight(1.3f)
-                                        )
-                                        AtemActionButton(
-                                            label = "AUTO",
-                                            isActive = false,
-                                            onClick = { onAutoDsk(dsk.index) },
-                                            modifier = Modifier.weight(1.1f)
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = "DSK ${dsk.index + 1}",
+                                    color = AtemColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.width(52.dp)
+                                )
+                                AtemActionButton(
+                                    label = "TIE",
+                                    isActive = dsk.tie,
+                                    activeColor = AtemColors.Amber,
+                                    hapticsEnabled = appSettings.hapticsEnabled,
+                                    onClick = { onToggleDskTie(dsk.index) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AtemActionButton(
+                                    label = "ON AIR",
+                                    isActive = dsk.onAir,
+                                    activeColor = AtemColors.ProgramRed,
+                                    hapticsEnabled = appSettings.hapticsEnabled,
+                                    onClick = { onToggleDskOnAir(dsk.index) },
+                                    modifier = Modifier.weight(1.3f)
+                                )
+                                AtemActionButton(
+                                    label = "AUTO",
+                                    isActive = dsk.isAutoTransitioning,
+                                    activeColor = AtemColors.Amber,
+                                    hapticsEnabled = appSettings.hapticsEnabled,
+                                    onClick = { onAutoDsk(dsk.index) },
+                                    modifier = Modifier.weight(1.1f)
+                                )
                             }
                         }
                     }
@@ -401,49 +452,82 @@ private fun BusSection(
     buttons: List<SwitcherButtonItem>,
     activeInputId: Int,
     busType: BusType,
-    onSelect: (Int) -> Unit
+    compactHorizontal: Boolean,
+    hapticsEnabled: Boolean,
+    onSelect: (Int) -> Unit,
+    onLongPress: () -> Unit
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = AtemColors.Surface),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, AtemColors.ButtonBorder)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(10.dp)
-                        .height(10.dp)
-                        .background(accentColor, RoundedCornerShape(5.dp))
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(8.dp)
+                            .height(8.dp)
+                            .background(accentColor, RoundedCornerShape(4.dp))
+                    )
+                    Text(
+                        text = title,
+                        color = accentColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp
+                    )
+                }
                 Text(
-                    text = title,
-                    color = accentColor,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.sp
+                    text = "Hold any button to customize",
+                    color = AtemColors.TextMuted,
+                    fontSize = 10.sp
                 )
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                buttons.forEach { item ->
-                    AtemSourceButton(
-                        item = item,
-                        isActive = item.input.id == activeInputId,
-                        busType = busType,
-                        onClick = { onSelect(item.input.id) }
-                    )
+            if (compactHorizontal) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(buttons, key = { "${busType.name}-${it.input.id}" }) { item ->
+                        AtemSourceButton(
+                            item = item,
+                            isActive = item.input.id == activeInputId,
+                            busType = busType,
+                            hapticsEnabled = hapticsEnabled,
+                            onClick = { onSelect(item.input.id) },
+                            onLongClick = onLongPress
+                        )
+                    }
+                }
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    buttons.forEach { item ->
+                        AtemSourceButton(
+                            item = item,
+                            isActive = item.input.id == activeInputId,
+                            busType = busType,
+                            hapticsEnabled = hapticsEnabled,
+                            onClick = { onSelect(item.input.id) },
+                            onLongClick = onLongPress
+                        )
+                    }
                 }
             }
         }
@@ -470,9 +554,9 @@ private fun QuickOutputPill(
             border = BorderStroke(1.dp, AtemColors.ButtonBorder)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = outLabel,
@@ -483,7 +567,7 @@ private fun QuickOutputPill(
                 Text(
                     text = "→ $srcLabel",
                     color = AtemColors.CyanAccent,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

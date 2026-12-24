@@ -38,25 +38,33 @@ interface AtemClient {
     fun setDownstreamKeyTie(dskIndex: Int, tie: Boolean)
     fun setAuxSource(auxIndex: Int, sourceInputId: Int)
     fun renameInput(inputId: Int, longName: String, shortName: String)
+    fun setMediaPlayerSource(mpIndex: Int, sourceType: MediaPlayerSourceType, slotIndex: Int)
 }
 
 /**
  * Real Blackmagic ATEM UDP protocol client (port 9910).
  */
-class UdpAtemClient : AtemClient {
+class UdpAtemClient(private val context: android.content.Context? = null) : AtemClient {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var connectionJob: Job? = null
+    private var senderJob: Job? = null
     private var socket: DatagramSocket? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var targetAddress: InetAddress? = null
     private var targetPort: Int = AtemPacketCodec.ATEM_PORT
+    @Volatile
     private var sessionId: Int = 0
+    @Volatile
+    private var lastRemotePacketId: Int = 0
     private val localPacketCounter = AtomicInteger(1)
+    private var outboundQueue = kotlinx.coroutines.channels.Channel<Pair<String, ByteArray>>(64)
 
     private val _state = MutableStateFlow(AtemSwitcherState())
     override val state: StateFlow<AtemSwitcherState> = _state.asStateFlow()
 
     override fun connect(device: AtemDeviceInfo) {
         disconnect()
+        outboundQueue = kotlinx.coroutines.channels.Channel(64)
         _state.value = AtemSwitcherState(
             connectionState = ConnectionState.CONNECTING,
             connectedDevice = device,
@@ -65,16 +73,36 @@ class UdpAtemClient : AtemClient {
 
         connectionJob = scope.launch {
             try {
+                acquireWifiLock()
                 val addr = InetAddress.getByName(device.hostAddress)
                 targetAddress = addr
                 targetPort = device.port
                 sessionId = Random.nextInt(0x1000, 0x7FFF)
+                lastRemotePacketId = 0
                 localPacketCounter.set(1)
 
                 val sock = DatagramSocket().apply {
                     soTimeout = 1000
                 }
+                bindSocketToWifi(sock)
                 socket = sock
+
+                // Dedicated sequential sender so localPacketId is strictly ordered
+                senderJob = scope.launch {
+                    for (cmd in outboundQueue) {
+                        try {
+                            val pktId = localPacketCounter.getAndIncrement()
+                            val bytes = AtemPacketCodec.buildCommandPacket(
+                                sessionId = sessionId,
+                                packetId = pktId,
+                                cmdName = cmd.first,
+                                payload = cmd.second
+                            )
+                            sock.send(DatagramPacket(bytes, bytes.size, addr, targetPort))
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
 
                 // Send SYN Hello packet
                 val hello = AtemPacketCodec.buildHelloPacket(sessionId)
@@ -92,12 +120,18 @@ class UdpAtemClient : AtemClient {
 
                         val header = AtemPacketCodec.parseHeader(packet.data, packet.length) ?: continue
 
-                        if (header.isSyn) {
+                        // CRITICAL: ATEM assigns its own sessionId (typically bit 15 set, e.g. 0x8001)
+                        // on packets following SYN+ACK. Always adopt header.sessionId.
+                        if (header.sessionId != 0) {
                             sessionId = header.sessionId
+                        }
+
+                        if (header.isSyn) {
                             handshakeDone = true
                             val ack = AtemPacketCodec.buildAckPacket(sessionId, header.remotePacketId)
                             sock.send(DatagramPacket(ack, ack.size, addr, targetPort))
                         } else if (header.isAckRequest) {
+                            lastRemotePacketId = header.remotePacketId
                             val ack = AtemPacketCodec.buildAckPacket(sessionId, header.remotePacketId)
                             sock.send(DatagramPacket(ack, ack.size, addr, targetPort))
                         }
@@ -124,9 +158,9 @@ class UdpAtemClient : AtemClient {
                                 )
                             }
                             break
-                        } else if (handshakeDone && elapsed > 6000) {
-                            // Send keep-alive ACK
-                            val ack = AtemPacketCodec.buildAckPacket(sessionId, 0)
+                        } else if (handshakeDone && elapsed > 5000) {
+                            // Keep-alive ACK
+                            val ack = AtemPacketCodec.buildAckPacket(sessionId, lastRemotePacketId)
                             sock.send(DatagramPacket(ack, ack.size, addr, targetPort))
                         }
                     }
@@ -147,8 +181,11 @@ class UdpAtemClient : AtemClient {
     }
 
     override fun disconnect() {
+        senderJob?.cancel()
+        senderJob = null
         connectionJob?.cancel()
         connectionJob = null
+        outboundQueue.close()
         closeSocket()
         _state.value = AtemSwitcherState(connectionState = ConnectionState.DISCONNECTED)
     }
@@ -159,19 +196,57 @@ class UdpAtemClient : AtemClient {
         } catch (_: Exception) {
         }
         socket = null
+        releaseWifiLock()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireWifiLock() {
+        val ctx = context?.applicationContext ?: return
+        try {
+            val wm = ctx.getSystemService(android.content.Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            if (wm != null) {
+                val mode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm.createWifiLock(mode, "atem_udp_lock").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWifiLock() {
+        try {
+            if (wifiLock?.isHeld == true) {
+                wifiLock?.release()
+            }
+        } catch (_: Exception) {
+        }
+        wifiLock = null
+    }
+
+    private fun bindSocketToWifi(sock: DatagramSocket) {
+        val ctx = context?.applicationContext ?: return
+        try {
+            val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                ?: return
+            for (network in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(network) ?: continue
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
+                    network.bindSocket(sock)
+                    return
+                }
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun sendCommand(cmd: Pair<String, ByteArray>) {
-        val sock = socket ?: return
-        val addr = targetAddress ?: return
-        scope.launch {
-            try {
-                val pktId = localPacketCounter.getAndIncrement()
-                val bytes = AtemPacketCodec.buildCommandPacket(sessionId, pktId, cmd.first, cmd.second)
-                sock.send(DatagramPacket(bytes, bytes.size, addr, targetPort))
-            } catch (_: Exception) {
-            }
-        }
+        outboundQueue.trySend(cmd)
     }
 
     override fun setActiveMe(meIndex: Int) {
@@ -232,6 +307,14 @@ class UdpAtemClient : AtemClient {
 
     override fun renameInput(inputId: Int, longName: String, shortName: String) {
         sendCommand(AtemPacketCodec.buildSetInputName(inputId, longName, shortName))
+    }
+
+    override fun setMediaPlayerSource(
+        mpIndex: Int,
+        sourceType: MediaPlayerSourceType,
+        slotIndex: Int
+    ) {
+        sendCommand(AtemPacketCodec.buildSetMediaPlayerSource(mpIndex, sourceType, slotIndex))
     }
 
     fun release() {
@@ -304,6 +387,25 @@ class SimulatedAtemClient : AtemClient {
             )
         }
 
+        val mediaPlayers = mapOf(
+            0 to MediaPlayerState(index = 0, sourceType = MediaPlayerSourceType.STILL, stillIndex = 0),
+            1 to MediaPlayerState(index = 1, sourceType = MediaPlayerSourceType.STILL, stillIndex = 1)
+        )
+
+        val stills = mapOf(
+            0 to MediaPoolItem(0, true, "Station Logo Bug.png"),
+            1 to MediaPoolItem(1, true, "Starting Soon.png"),
+            2 to MediaPoolItem(2, true, "Lower Third Host.png"),
+            3 to MediaPoolItem(3, true, "Be Right Back.png"),
+            4 to MediaPoolItem(4, true, "Closing Credits.png"),
+            5 to MediaPoolItem(5, false, "Empty Slot 6")
+        )
+
+        val clips = mapOf(
+            0 to MediaPoolItem(0, true, "Intro Stinger.mov"),
+            1 to MediaPoolItem(1, true, "Replay Wipe.mov")
+        )
+
         _state.value = AtemSwitcherState(
             connectionState = ConnectionState.CONNECTED,
             connectedDevice = device,
@@ -322,6 +424,9 @@ class SimulatedAtemClient : AtemClient {
             mixEffects = mes,
             downstreamKeyers = dsks,
             auxOutputs = auxes,
+            mediaPlayers = mediaPlayers,
+            mediaPoolStills = stills,
+            mediaPoolClips = clips,
             activeMeIndex = 0
         )
     }
@@ -491,6 +596,22 @@ class SimulatedAtemClient : AtemClient {
                     )
                     )
             )
+        }
+    }
+
+    override fun setMediaPlayerSource(
+        mpIndex: Int,
+        sourceType: MediaPlayerSourceType,
+        slotIndex: Int
+    ) {
+        _state.update { s ->
+            val current = s.mediaPlayers[mpIndex] ?: MediaPlayerState(index = mpIndex)
+            val updated = if (sourceType == MediaPlayerSourceType.STILL) {
+                current.copy(sourceType = sourceType, stillIndex = slotIndex)
+            } else {
+                current.copy(sourceType = sourceType, clipIndex = slotIndex)
+            }
+            s.copy(mediaPlayers = s.mediaPlayers + (mpIndex to updated))
         }
     }
 

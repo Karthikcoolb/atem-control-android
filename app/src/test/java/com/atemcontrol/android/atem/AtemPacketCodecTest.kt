@@ -79,4 +79,24 @@ class AtemPacketCodecTest {
         assertEquals(0x03, payload[0].toInt())
         assertEquals(2, AtemPacketCodec.readUInt16(payload, 2))
     }
+
+    @Test
+    fun `buildSetMediaPlayerSource and apply MPCE updates mediaPlayers state`() {
+        val (cmd, payload) = AtemPacketCodec.buildSetMediaPlayerSource(
+            mpIndex = 1,
+            sourceType = MediaPlayerSourceType.STILL,
+            slotIndex = 3
+        )
+        assertEquals("MPSS", cmd)
+        assertEquals(1, payload[1].toInt())
+        assertEquals(3, payload[3].toInt())
+
+        val mpcePayload = byteArrayOf(1, 1, 3, 0)
+        val updated = AtemPacketCodec.applyCommand(
+            AtemSwitcherState(),
+            AtemPacketCodec.AtemCommand("MPCE", mpcePayload)
+        )
+        assertEquals(MediaPlayerSourceType.STILL, updated.mediaPlayers[1]?.sourceType)
+        assertEquals(3, updated.mediaPlayers[1]?.stillIndex)
+    }
 }

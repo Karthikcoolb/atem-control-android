@@ -30,6 +30,12 @@ data class OutputCustomization(
     val pinnedToQuickBar: Boolean = true
 )
 
+data class AppSettings(
+    val hapticsEnabled: Boolean = true,
+    val keepScreenOn: Boolean = true,
+    val compactHorizontalBus: Boolean = true
+)
+
 data class SwitcherButtonItem(
     val input: AtemInput,
     val buttonNumber: String,
@@ -103,6 +109,7 @@ class CustomizationRepository(private val context: Context) {
     private val buttonsKey = stringPreferencesKey("button_customizations_json")
     private val outputsKey = stringPreferencesKey("output_customizations_json")
     private val savedDevicesKey = stringPreferencesKey("saved_devices_json")
+    private val settingsKey = stringPreferencesKey("app_settings_json")
 
     val buttonCustomizations: Flow<Map<Int, ButtonCustomization>> =
         context.dataStore.data.map { prefs ->
@@ -118,6 +125,34 @@ class CustomizationRepository(private val context: Context) {
         context.dataStore.data.map { prefs ->
             parseSavedDevices(prefs[savedDevicesKey])
         }
+
+    val appSettings: Flow<AppSettings> =
+        context.dataStore.data.map { prefs ->
+            parseSettings(prefs[settingsKey])
+        }
+
+    suspend fun saveAppSettings(settings: AppSettings) {
+        val obj = JSONObject().apply {
+            put("haptics", settings.hapticsEnabled)
+            put("keepScreenOn", settings.keepScreenOn)
+            put("compactBus", settings.compactHorizontalBus)
+        }
+        context.dataStore.edit { it[settingsKey] = obj.toString() }
+    }
+
+    private fun parseSettings(raw: String?): AppSettings {
+        if (raw.isNullOrBlank()) return AppSettings()
+        return try {
+            val o = JSONObject(raw)
+            AppSettings(
+                hapticsEnabled = o.optBoolean("haptics", true),
+                keepScreenOn = o.optBoolean("keepScreenOn", true),
+                compactHorizontalBus = o.optBoolean("compactBus", true)
+            )
+        } catch (_: Exception) {
+            AppSettings()
+        }
+    }
 
     suspend fun saveButtonCustomizations(map: Map<Int, ButtonCustomization>) {
         val arr = JSONArray()
