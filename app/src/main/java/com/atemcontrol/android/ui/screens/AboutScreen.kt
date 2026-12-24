@@ -91,6 +91,12 @@ fun AboutScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
+                            text = "Developed by Karthik (@Karthikcoolb)",
+                            color = AtemColors.Amber,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
                             text = "Networked broadcast switcher control panel supporting Blackmagic Design ATEM Mini, Mini Pro, Mini Extreme, Television Studio, and Constellation switchers over Wi-Fi (mDNS _blackmagic._tcp. & UDP port 9910).",
                             color = AtemColors.TextSecondary,
                             fontSize = 13.sp

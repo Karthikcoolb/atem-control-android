@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <rect width="108" height="108" rx="22" fill="#14161B"/>
+  <path d="M0,22 Q0,0 22,0 L86,0 Q108,0 108,22 L108,54 L0,54 Z" fill="#1D2028"/>
+  <rect x="20" y="24" width="68" height="60" rx="4" fill="#262A34"/>
+  <!-- Program Row -->
+  <rect x="24" y="31" width="20" height="16" rx="2" fill="#EF4444"/>
+  <rect x="28" y="33" width="12" height="2" fill="#FFFFFF"/>
+  <rect x="46" y="31" width="20" height="16" rx="2" fill="#3A404D"/>
+  <rect x="68" y="31" width="16" height="16" rx="2" fill="#3A404D"/>
+  <!-- Preview Row -->
+  <rect x="24" y="51" width="20" height="16" rx="2" fill="#3A404D"/>
+  <rect x="46" y="51" width="20" height="16" rx="2" fill="#22C55E"/>
+  <rect x="50" y="53" width="12" height="2" fill="#FFFFFF"/>
+  <rect x="68" y="51" width="16" height="16" rx="2" fill="#3A404D"/>
+  <!-- Transition / T-Bar Accent -->
+  <rect x="24" y="72" width="34" height="8" rx="2" fill="#F59E0B"/>
+  <rect x="60" y="72" width="24" height="8" rx="2" fill="#06B6D4"/>
+</svg>
