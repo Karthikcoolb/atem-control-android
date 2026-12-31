@@ -33,7 +33,8 @@ data class OutputCustomization(
 data class AppSettings(
     val hapticsEnabled: Boolean = true,
     val keepScreenOn: Boolean = true,
-    val compactHorizontalBus: Boolean = true
+    val compactHorizontalBus: Boolean = true,
+    val multiviewStreamUrl: String = ""
 )
 
 data class SwitcherButtonItem(
@@ -136,6 +137,7 @@ class CustomizationRepository(private val context: Context) {
             put("haptics", settings.hapticsEnabled)
             put("keepScreenOn", settings.keepScreenOn)
             put("compactBus", settings.compactHorizontalBus)
+            put("streamUrl", settings.multiviewStreamUrl)
         }
         context.dataStore.edit { it[settingsKey] = obj.toString() }
     }
@@ -147,7 +149,8 @@ class CustomizationRepository(private val context: Context) {
             AppSettings(
                 hapticsEnabled = o.optBoolean("haptics", true),
                 keepScreenOn = o.optBoolean("keepScreenOn", true),
-                compactHorizontalBus = o.optBoolean("compactBus", true)
+                compactHorizontalBus = o.optBoolean("compactBus", true),
+                multiviewStreamUrl = o.optString("streamUrl", "")
             )
         } catch (_: Exception) {
             AppSettings()

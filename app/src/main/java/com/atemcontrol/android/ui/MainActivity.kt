@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Output
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
@@ -49,6 +50,7 @@ import com.atemcontrol.android.ui.screens.AboutScreen
 import com.atemcontrol.android.ui.screens.CustomizeButtonsScreen
 import com.atemcontrol.android.ui.screens.DevicesScreen
 import com.atemcontrol.android.ui.screens.MediaPlayersScreen
+import com.atemcontrol.android.ui.screens.MultiviewScreen
 import com.atemcontrol.android.ui.screens.OutputsScreen
 import com.atemcontrol.android.ui.screens.SettingsScreen
 import com.atemcontrol.android.ui.screens.SwitcherScreen
@@ -191,6 +193,7 @@ fun AtemControlApp(viewModel: AtemViewModel = viewModel()) {
                 PanelTab.entries.forEach { tab ->
                     val icon = when (tab) {
                         PanelTab.SWITCHER -> Icons.Default.GridView
+                        PanelTab.MULTIVIEW -> Icons.Default.LiveTv
                         PanelTab.MEDIA -> Icons.Default.PhotoLibrary
                         PanelTab.OUTPUTS -> Icons.Default.Output
                         PanelTab.CUSTOMIZE -> Icons.Default.Tune
@@ -200,7 +203,7 @@ fun AtemControlApp(viewModel: AtemViewModel = viewModel()) {
                         selected = selectedTab == tab,
                         onClick = { viewModel.selectTab(tab) },
                         icon = { Icon(icon, contentDescription = tab.title) },
-                        label = { Text(tab.title, fontSize = 10.sp) },
+                        label = { Text(tab.title, fontSize = 9.sp, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = AtemColors.CyanAccent,
                             selectedTextColor = AtemColors.CyanAccent,
@@ -246,6 +249,19 @@ fun AtemControlApp(viewModel: AtemViewModel = viewModel()) {
                     onLongPressButton = { viewModel.selectTab(PanelTab.CUSTOMIZE) },
                     onOpenMedia = { viewModel.selectTab(PanelTab.MEDIA) },
                     onGoToDevices = { viewModel.selectTab(PanelTab.DEVICES) }
+                )
+
+                PanelTab.MULTIVIEW -> MultiviewScreen(
+                    state = switcherState,
+                    buttons = orderedButtons,
+                    appSettings = appSettings,
+                    onUpdateStreamUrl = { url ->
+                        viewModel.updateAppSettings(appSettings.copy(multiviewStreamUrl = url))
+                    },
+                    onPreviewSelect = viewModel::switchPreview,
+                    onProgramSelect = viewModel::switchProgram,
+                    onCut = viewModel::performCut,
+                    onAuto = viewModel::performAuto
                 )
 
                 PanelTab.MEDIA -> MediaPlayersScreen(

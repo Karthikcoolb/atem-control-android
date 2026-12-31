@@ -31,6 +31,7 @@ import com.atemcontrol.android.data.AppSettings
 
 enum class PanelTab(val title: String) {
     SWITCHER("Switcher"),
+    MULTIVIEW("Multiview"),
     MEDIA("Media"),
     OUTPUTS("Outputs"),
     CUSTOMIZE("Buttons"),

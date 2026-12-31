@@ -85,7 +85,7 @@ fun AboutScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Version 1.1.0",
+                            text = "Version 1.2.0",
                             color = AtemColors.CyanAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
